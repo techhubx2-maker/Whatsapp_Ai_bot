@@ -2013,31 +2013,13 @@ def verify():
 @app.route("/webhook", methods=["POST"])
 def webhook():
 
-    data = request.get_json()
+    print("=" * 80)
+    print("🔥 WEBHOOK RECEIVED 🔥")
+    print("Headers:", dict(request.headers))
+    print("Raw Body:", request.get_data(as_text=True))
+    print("=" * 80)
 
-    print(data)
-
-    try:
-
-        value = data["entry"][0]["changes"][0]["value"]
-
-        if "messages" not in value:
-            return "OK",200
-
-        phone = value["messages"][0]["from"]
-
-        message = value["messages"][0]["text"]["body"]
-
-        print("PHONE :", phone)
-        print("MESSAGE :", message)
-
-        ai_chat(phone, message)
-
-    except Exception as e:
-
-        print(e)
-
-    return "OK",200
+    return "OK", 200
 
 
 # =====================================================
