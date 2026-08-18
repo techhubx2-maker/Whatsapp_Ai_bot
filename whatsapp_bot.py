@@ -944,54 +944,7 @@ def ai_chat(phone, user_message):
     print("PHONE :", phone)
     print("MESSAGE :", user_message)
     print("=" * 80)
-
-    user_message = user_message.strip()
-
-    # ======================================================
-    # AUTO GREETING
-    # ======================================================
-
-    greeting_words = [
-        "hi",
-        "hii",
-        "hiii",
-        "hello",
-        "hey",
-        "hey there",
-        "good morning",
-        "good afternoon",
-        "good evening"
-    ]
-
-    if user_message.lower() in greeting_words:
-
-        greeting = (
-            "👋 Welcome to TechHubX Digital Solutions Pvt Ltd!\n\n"
-            "Thank you for contacting us. 😊\n\n"
-            "👤 Please enter your *Full Name*.\n\n"
-            "Example:\n"
-            "Rishabh Gupta"
-        )
-
-        update_user_state(phone, "WAITING_NAME")
-
-        send_whatsapp_message(
-            phone,
-            greeting
-        )
-
-        print("✅ GREETING AUTO-REPLY SENT")
-
-        return
-
     state = get_user_state(phone)
-
-    print("=" * 50)
-    print("CURRENT STATE")
-    print(state)
-    print("=" * 50)
-
-    print("STATE :", state)
     print("=" * 50)
     print("CURRENT STATE")
     print(state)
@@ -1385,108 +1338,54 @@ def verify():
 @app.route("/webhook", methods=["POST"])
 def webhook():
 
+    data = request.json
     print("=" * 80)
-    print("📩 WHATSAPP WEBHOOK RECEIVED")
+    print("WEBHOOK CALLED")
+    print(json.dumps(data, indent=4))
+    print("=" * 80)
+
+    print("=" * 80)
+    print("WEBHOOK CALLED")
+    print(data)
     print("=" * 80)
 
     try:
 
-        data = request.get_json(silent=True)
+        print("STEP 1")
 
-        print("WEBHOOK DATA:")
-        print(json.dumps(data, indent=4))
+        entry = data["entry"][0]
 
-        if not data:
-            print("❌ No JSON data received")
-            return "OK", 200
+        print("STEP 2")
 
-        # -------------------------------------------------
-        # META WEBHOOK STRUCTURE
-        # -------------------------------------------------
+        changes = entry["changes"][0]
 
-        entry = data.get("entry", [])
+        print("STEP 3")
 
-        if not entry:
-            print("❌ No entry found")
-            return "OK", 200
+        value = changes["value"]
 
-        changes = entry[0].get("changes", [])
+        print("STEP 4")
 
-        if not changes:
-            print("❌ No changes found")
-            return "OK", 200
+        if "messages" in value:
 
-        value = changes[0].get("value", {})
+            message = value["messages"][0]
 
-        # -------------------------------------------------
-        # CHECK MESSAGE
-        # -------------------------------------------------
+            phone = message["from"]
 
-        messages = value.get("messages", [])
+            user_message = message["text"]["body"]
 
-        if not messages:
-            print("ℹ️ Webhook received, but no customer message")
-            return "OK", 200
+            print("CALLING AI_CHAT")
+            print(phone)
+            print(user_message)
 
-        message = messages[0]
-
-        print("MESSAGE OBJECT:")
-        print(json.dumps(message, indent=4))
-
-        # -------------------------------------------------
-        # ONLY PROCESS TEXT MESSAGES
-        # -------------------------------------------------
-
-        if message.get("type") != "text":
-
-            print("ℹ️ Message is not text")
-            return "OK", 200
-
-        phone = message.get("from")
-
-        user_message = (
-            message.get("text", {})
-            .get("body", "")
-            .strip()
-        )
-
-        if not phone:
-            print("❌ Phone number not found")
-            return "OK", 200
-
-        if not user_message:
-            print("❌ Message text not found")
-            return "OK", 200
-
-        print("=" * 80)
-        print("✅ CUSTOMER MESSAGE RECEIVED")
-        print("PHONE:", phone)
-        print("MESSAGE:", user_message)
-        print("=" * 80)
-
-        # -------------------------------------------------
-        # SEND TO AI CHAT
-        # -------------------------------------------------
-
-        print("➡️ CALLING AI_CHAT")
-
-        ai_chat(
-            phone,
-            user_message
-        )
-
-        print("✅ AI_CHAT COMPLETED")
+            ai_chat(phone, user_message)
 
     except Exception as e:
 
-        print("=" * 80)
-        print("❌ WEBHOOK ERROR")
-        print(type(e).__name__)
-        print(str(e))
-        logger.exception(e)
-        print("=" * 80)
+        print(e)
 
-    return "OK", 200
+    return "OK",200
+
+
 # =====================================================
 # ERROR HANDLER
 # =====================================================
