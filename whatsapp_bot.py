@@ -1338,54 +1338,108 @@ def verify():
 @app.route("/webhook", methods=["POST"])
 def webhook():
 
-    data = request.json
     print("=" * 80)
-    print("WEBHOOK CALLED")
-    print(json.dumps(data, indent=4))
-    print("=" * 80)
-
-    print("=" * 80)
-    print("WEBHOOK CALLED")
-    print(data)
+    print("📩 WHATSAPP WEBHOOK RECEIVED")
     print("=" * 80)
 
     try:
 
-        print("STEP 1")
+        data = request.get_json(silent=True)
 
-        entry = data["entry"][0]
+        print("WEBHOOK DATA:")
+        print(json.dumps(data, indent=4))
 
-        print("STEP 2")
+        if not data:
+            print("❌ No JSON data received")
+            return "OK", 200
 
-        changes = entry["changes"][0]
+        # -------------------------------------------------
+        # META WEBHOOK STRUCTURE
+        # -------------------------------------------------
 
-        print("STEP 3")
+        entry = data.get("entry", [])
 
-        value = changes["value"]
+        if not entry:
+            print("❌ No entry found")
+            return "OK", 200
 
-        print("STEP 4")
+        changes = entry[0].get("changes", [])
 
-        if "messages" in value:
+        if not changes:
+            print("❌ No changes found")
+            return "OK", 200
 
-            message = value["messages"][0]
+        value = changes[0].get("value", {})
 
-            phone = message["from"]
+        # -------------------------------------------------
+        # CHECK MESSAGE
+        # -------------------------------------------------
 
-            user_message = message["text"]["body"]
+        messages = value.get("messages", [])
 
-            print("CALLING AI_CHAT")
-            print(phone)
-            print(user_message)
+        if not messages:
+            print("ℹ️ Webhook received, but no customer message")
+            return "OK", 200
 
-            ai_chat(phone, user_message)
+        message = messages[0]
+
+        print("MESSAGE OBJECT:")
+        print(json.dumps(message, indent=4))
+
+        # -------------------------------------------------
+        # ONLY PROCESS TEXT MESSAGES
+        # -------------------------------------------------
+
+        if message.get("type") != "text":
+
+            print("ℹ️ Message is not text")
+            return "OK", 200
+
+        phone = message.get("from")
+
+        user_message = (
+            message.get("text", {})
+            .get("body", "")
+            .strip()
+        )
+
+        if not phone:
+            print("❌ Phone number not found")
+            return "OK", 200
+
+        if not user_message:
+            print("❌ Message text not found")
+            return "OK", 200
+
+        print("=" * 80)
+        print("✅ CUSTOMER MESSAGE RECEIVED")
+        print("PHONE:", phone)
+        print("MESSAGE:", user_message)
+        print("=" * 80)
+
+        # -------------------------------------------------
+        # SEND TO AI CHAT
+        # -------------------------------------------------
+
+        print("➡️ CALLING AI_CHAT")
+
+        ai_chat(
+            phone,
+            user_message
+        )
+
+        print("✅ AI_CHAT COMPLETED")
 
     except Exception as e:
 
-        print(e)
+        print("=" * 80)
+        print("❌ WEBHOOK ERROR")
+        print(type(e).__name__)
+        print(str(e))
+        logger.exception(e)
+        print("=" * 80)
 
-    return "OK",200
-
-
+    return "OK", 200
 # =====================================================
 # ERROR HANDLER
 # =====================================================
