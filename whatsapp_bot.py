@@ -944,7 +944,54 @@ def ai_chat(phone, user_message):
     print("PHONE :", phone)
     print("MESSAGE :", user_message)
     print("=" * 80)
+
+    user_message = user_message.strip()
+
+    # ======================================================
+    # AUTO GREETING
+    # ======================================================
+
+    greeting_words = [
+        "hi",
+        "hii",
+        "hiii",
+        "hello",
+        "hey",
+        "hey there",
+        "good morning",
+        "good afternoon",
+        "good evening"
+    ]
+
+    if user_message.lower() in greeting_words:
+
+        greeting = (
+            "👋 Welcome to TechHubX Digital Solutions Pvt Ltd!\n\n"
+            "Thank you for contacting us. 😊\n\n"
+            "👤 Please enter your *Full Name*.\n\n"
+            "Example:\n"
+            "Rishabh Gupta"
+        )
+
+        update_user_state(phone, "WAITING_NAME")
+
+        send_whatsapp_message(
+            phone,
+            greeting
+        )
+
+        print("✅ GREETING AUTO-REPLY SENT")
+
+        return
+
     state = get_user_state(phone)
+
+    print("=" * 50)
+    print("CURRENT STATE")
+    print(state)
+    print("=" * 50)
+
+    print("STATE :", state)
     print("=" * 50)
     print("CURRENT STATE")
     print(state)
