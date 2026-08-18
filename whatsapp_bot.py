@@ -1,10 +1,11 @@
+import requests
+from groq import Groq
 import os
-import sqlite3
 import logging
 from datetime import datetime
 from flask import Flask, request, jsonify
-import requests
-from groq import Groq
+import json
+import re
 import os
 from dotenv import load_dotenv
 
@@ -37,7 +38,7 @@ print("META_VERIFY_TOKEN =", META_VERIFY_TOKEN)
 GOOGLE_SHEET_URL = os.getenv("GOOGLE_SHEET_URL")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 WP_PRODUCTS_API = os.getenv("WP_PRODUCTS_API")
-DB_PATH = os.getenv("LEADS_DB", "leads.db")
+
 
 # ======================================================
 # VALIDATION
@@ -84,7 +85,98 @@ logger = logging.getLogger(__name__)
 # ======================================================
 
 client = Groq(api_key=GROQ_API_KEY)
+# ======================================================
+# USER MEMORY
+# ======================================================
 
+users = {}
+
+def save_user(phone):
+    if phone not in users:
+        users[phone] = {
+            "state": "WAITING_NAME",
+            "customer_name": "",
+            "customer_location": "",
+            "selected_category": "",
+            "selected_size": "",
+            "categories": [],
+            "sizes": []
+        }
+
+
+def get_user(phone):
+    save_user(phone)
+    return users[phone]
+
+
+def update_user_state(phone, state):
+    save_user(phone)
+    users[phone]["state"] = state
+
+
+def get_user_state(phone):
+    save_user(phone)
+    return users[phone]["state"]
+
+
+def save_customer_name(phone, name):
+    save_user(phone)
+    users[phone]["customer_name"] = name
+
+
+def get_customer_name(phone):
+    save_user(phone)
+    return users[phone]["customer_name"]
+
+
+def save_customer_location(phone, location):
+    save_user(phone)
+    users[phone]["customer_location"] = location
+
+
+def get_customer_location(phone):
+    save_user(phone)
+    return users[phone]["customer_location"]
+
+
+def save_selected_category(phone, category):
+    save_user(phone)
+    users[phone]["selected_category"] = category
+
+
+def get_selected_category(phone):
+    save_user(phone)
+    return users[phone]["selected_category"]
+
+
+def save_categories(phone, categories):
+    save_user(phone)
+    users[phone]["categories"] = categories
+
+
+def get_saved_categories(phone):
+    save_user(phone)
+    return users[phone]["categories"]
+
+
+def save_sizes(phone, sizes):
+    save_user(phone)
+    users[phone]["sizes"] = sizes
+
+
+def get_saved_sizes(phone):
+    save_user(phone)
+    return users[phone]["sizes"]
+
+
+def save_selected_size(phone, size):
+    save_user(phone)
+    users[phone]["selected_size"] = size
+
+
+def get_selected_size(phone):
+    save_user(phone)
+    return users[phone]["selected_size"]
 # ======================================================
 # CUSTOMER STATES
 # ======================================================
@@ -95,246 +187,11 @@ CUSTOMER_LOCATION = 1
 NAME = 0
 PHONE = 1
 TIME = 2
-NOTES = 3
-import sqlite3
-from datetime import datetime
-
-DB_PATH = "leads.db"
-
-def init_db(path=DB_PATH):
-
-    conn = sqlite3.connect(path)
-    cur = conn.cursor()
-
-    # ============================================
-    # LEADS TABLE
-    # ============================================
-
-    cur.execute("""
-    CREATE TABLE IF NOT EXISTS leads(
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        customer_name TEXT,
-        whatsapp_number TEXT,
-        city TEXT,
-        preferred_time TEXT,
-        notes TEXT,
-        created_at TEXT
-    )
-    """)
-
-    # ============================================
-    # USERS TABLE
-    # ============================================
-
-    cur.execute("""
-    CREATE TABLE IF NOT EXISTS users(
-        whatsapp_number TEXT PRIMARY KEY,
-        customer_name TEXT,
-        first_seen TEXT,
-        last_seen TEXT
-    )
-    """)
-
-    conn.commit()
-    conn.close()
-
-    print("Database Initialized Successfully")
-import sqlite3
-from datetime import datetime
-
-DB_PATH = "leads.db"
 
 
-# ==========================================
-# CHECK USER
-# ==========================================
-
-def is_new_user(whatsapp_number):
-
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
-
-    cur.execute(
-        """
-        SELECT whatsapp_number
-        FROM users
-        WHERE whatsapp_number=?
-        """,
-        (str(whatsapp_number),)
-    )
-
-    row = cur.fetchone()
-
-    conn.close()
-
-    return row is None
 
 
-# ==========================================
-# SAVE USER
-# ==========================================
 
-def save_user(whatsapp_number, customer_name=""):
-
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
-
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-    cur.execute(
-        """
-        INSERT OR IGNORE INTO users
-        (
-            whatsapp_number,
-            customer_name,
-            first_seen,
-            last_seen
-        )
-        VALUES (?, ?, ?, ?)
-        """,
-        (
-            str(whatsapp_number),
-            customer_name,
-            now,
-            now
-        )
-    )
-
-    conn.commit()
-    conn.close()
-
-
-# ==========================================
-# UPDATE LAST SEEN
-# ==========================================
-
-def update_last_seen(whatsapp_number):
-
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
-
-    cur.execute(
-        """
-        UPDATE users
-        SET last_seen=?
-        WHERE whatsapp_number=?
-        """,
-        (
-            datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            str(whatsapp_number)
-        )
-    )
-
-    conn.commit()
-    conn.close()
-
-
-# ==========================================
-# ADD LEAD
-# ==========================================
-
-def add_lead(
-    customer_name,
-    whatsapp_number,
-    city,
-    preferred_time,
-    notes,
-    path=DB_PATH
-):
-
-    conn = sqlite3.connect(path)
-    cur = conn.cursor()
-
-    cur.execute(
-        """
-        INSERT INTO leads
-        (
-            customer_name,
-            whatsapp_number,
-            city,
-            preferred_time,
-            notes,
-            created_at
-        )
-        VALUES (?, ?, ?, ?, ?, ?)
-        """,
-        (
-            customer_name,
-            whatsapp_number,
-            city,
-            preferred_time,
-            notes,
-            datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
-        )
-    )
-
-    conn.commit()
-
-    lead_id = cur.lastrowid
-
-    conn.close()
-
-    return lead_id
-import sqlite3
-
-DB_PATH = "leads.db"
-
-# ==========================================
-# LIST ALL LEADS
-# ==========================================
-
-def list_leads(path=DB_PATH):
-
-    conn = sqlite3.connect(path)
-    cur = conn.cursor()
-
-    cur.execute("""
-        SELECT
-            id,
-            customer_name,
-            whatsapp_number,
-            city,
-            preferred_time,
-            notes,
-            created_at
-        FROM leads
-        ORDER BY id DESC
-    """)
-
-    rows = cur.fetchall()
-
-    conn.close()
-
-    return rows
-
-
-# ==========================================
-# GET SINGLE LEAD
-# ==========================================
-
-def get_lead(lead_id, path=DB_PATH):
-
-    conn = sqlite3.connect(path)
-    cur = conn.cursor()
-
-    cur.execute("""
-        SELECT
-            id,
-            customer_name,
-            whatsapp_number,
-            city,
-            preferred_time,
-            notes,
-            created_at
-        FROM leads
-        WHERE id=?
-    """, (lead_id,))
-
-    row = cur.fetchone()
-
-    conn.close()
-
-    return row
 # ==========================================
 # START CONVERSATION
 # ==========================================
@@ -364,6 +221,12 @@ def newlead_start(phone):
 
     update_user_state(phone, "WAITING_LEAD_NAME")
 def send_whatsapp_message(phone, message):
+    print("=" * 60)
+    print("SENDING MESSAGE")
+    print("PHONE:", phone)
+    print("MESSAGE:")
+    print(message)
+    print("=" * 60)
 
     url = f"https://graph.facebook.com/v23.0/{META_PHONE_NUMBER_ID}/messages"
 
@@ -389,6 +252,12 @@ def send_whatsapp_message(phone, message):
         json=payload,
         timeout=30
     )
+    print("=" * 60)
+    print("META RESPONSE")
+    print("Status Code:", response.status_code)
+    print("Response:")
+    print(response.text)
+    print("=" * 60)
 
     print("=" * 60)
     print("Status:", response.status_code)
@@ -396,339 +265,30 @@ def send_whatsapp_message(phone, message):
     print("=" * 60)
 
     return response
-# ==========================================
-# LEAD NAME HANDLER
-# ==========================================
 
-def name_handler(phone, lead_name):
+def get_products():
 
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
+    try:
 
-    cur.execute("""
-        UPDATE users
-        SET customer_name=?,
-            state='WAITING_LEAD_PHONE'
-        WHERE whatsapp_number=?
-    """, (lead_name.strip(), phone))
-
-    conn.commit()
-    conn.close()
-
-    send_whatsapp_message(
-        phone,
-        "📞 Please enter the customer's phone number."
-    )
-
-
-# ==========================================
-# LEAD PHONE HANDLER
-# ==========================================
-
-def phone_handler(phone, lead_phone):
-
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
-
-    cur.execute("""
-        UPDATE users
-        SET lead_phone=?,
-            state='WAITING_TIME'
-        WHERE whatsapp_number=?
-    """, (lead_phone.strip(), phone))
-
-    conn.commit()
-    conn.close()
-
-    send_whatsapp_message(
-        phone,
-        "⏰ Please enter the preferred call time.\n\nExample:\nTomorrow 3 PM\n\nReply 'skip' if not applicable."
-    )
-
-
-# ==========================================
-# LEAD TIME HANDLER
-# ==========================================
-
-def time_handler(phone, preferred_time):
-
-    if preferred_time.lower() == "skip":
-        preferred_time = ""
-
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
-
-    cur.execute("""
-        UPDATE users
-        SET preferred_time=?,
-            state='WAITING_NOTES'
-        WHERE whatsapp_number=?
-    """, (preferred_time, phone))
-
-    conn.commit()
-    conn.close()
-
-    send_whatsapp_message(
-        phone,
-        "📝 Please enter any notes.\n\nReply 'skip' if there are no notes."
-    )
-
-# ==========================================
-# NOTES HANDLER
-# ==========================================
-
-def notes_handler(phone, notes):
-
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
-
-    # Save notes
-    cur.execute("""
-        UPDATE users
-        SET notes=?,
-            state='COMPLETED'
-        WHERE whatsapp_number=?
-    """, (notes, phone))
-
-    conn.commit()
-
-    # Get user details
-    cur.execute("""
-        SELECT
-            customer_name,
-            lead_phone,
-            preferred_time,
-            notes
-        FROM users
-        WHERE whatsapp_number=?
-    """, (phone,))
-
-    row = cur.fetchone()
-
-    conn.close()
-
-    if not row:
-        send_whatsapp_message(
-            phone,
-            "Something went wrong. Please start again."
-        )
-        return
-
-    customer_name = row[0]
-    lead_phone = row[1]
-    preferred_time = row[2]
-    notes = row[3]
-
-    lead_id = add_lead(
-        customer_name=customer_name,
-        whatsapp_number=lead_phone,
-        city="",
-        preferred_time=preferred_time,
-        notes=notes
-    )
-
-    send_whatsapp_message(
-        phone,
-        f"""✅ Thank you!
-
-Your enquiry has been saved successfully.
-
-Lead ID : {lead_id}
-
-Our team will contact you shortly."""
-    )
-# ==========================================
-# SKIP TIME
-# ==========================================
-
-def skip_time(phone):
-
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
-
-    cur.execute("""
-        UPDATE users
-        SET preferred_time='',
-            state='WAITING_NOTES'
-        WHERE whatsapp_number=?
-    """, (phone,))
-
-    conn.commit()
-    conn.close()
-
-    send_whatsapp_message(
-        phone,
-        "📝 Please enter your requirement or notes."
-    )
-
-
-# ==========================================
-# SKIP NOTES
-# ==========================================
-
-def skip_notes(phone):
-
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
-
-    # Save empty notes
-    cur.execute("""
-        UPDATE users
-        SET notes='',
-            state='COMPLETED'
-        WHERE whatsapp_number=?
-    """, (phone,))
-
-    conn.commit()
-
-    # Get user details
-    cur.execute("""
-        SELECT
-            customer_name,
-            lead_phone,
-            preferred_time,
-            notes
-        FROM users
-        WHERE whatsapp_number=?
-    """, (phone,))
-
-    row = cur.fetchone()
-
-    conn.close()
-
-    if not row:
-        send_whatsapp_message(
-            phone,
-            "❌ User not found."
-        )
-        return
-
-    customer_name = row[0]
-    lead_phone = row[1]
-    preferred_time = row[2]
-    notes = row[3]
-
-    lead_id = add_lead(
-        customer_name=customer_name,
-        whatsapp_number=lead_phone,
-        city="",
-        preferred_time=preferred_time,
-        notes=notes
-    )
-
-    send_whatsapp_message(
-        phone,
-        f"""✅ Lead Saved Successfully
-
-Lead ID : {lead_id}
-
-Thank you for contacting TechHubX.
-Our team will contact you shortly."""
-    )
-# ==========================================
-# CANCEL
-# ==========================================
-
-def cancel(phone):
-
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
-
-    cur.execute("""
-        UPDATE users
-        SET state='START'
-        WHERE whatsapp_number=?
-    """, (phone,))
-
-    conn.commit()
-    conn.close()
-
-    send_whatsapp_message(
-        phone,
-        "❌ Lead creation cancelled.\n\nYou can type *Hi* anytime to start again."
-    )
-
-# ==========================================
-# LIST LEADS
-# ==========================================
-
-def listleads(phone):
-
-    rows = list_leads()
-
-    if not rows:
-
-        send_whatsapp_message(
-            phone,
-            "📋 No leads found."
+        response = requests.get(
+            WP_PRODUCTS_API,
+            timeout=20
         )
 
-        return
+        if response.status_code == 200:
+            return response.json()
 
-    message = "📋 *Latest Leads*\n\n"
+        return []
 
-    for row in rows[:20]:
+    except Exception as e:
 
-        message += (
-            f"🆔 {row[0]}\n"
-            f"👤 {row[1]}\n"
-            f"📱 {row[2]}\n"
-            f"🏙️ {row[3]}\n"
-            f"🕒 {row[4]}\n"
-            f"📝 {row[5]}\n"
-            f"📅 {row[6]}\n"
-            f"------------------------\n"
-        )
+        print("Product API Error:", e)
 
-    send_whatsapp_message(
-        phone,
-        message
-    )
-
+        return []
 # ==========================================
 # LEAD INFO
 # ==========================================
 
-def lead_info(phone, lead_id):
-
-    try:
-        lead_id = int(lead_id)
-
-    except ValueError:
-
-        send_whatsapp_message(
-            phone,
-            "❌ Invalid Lead ID.\n\nExample:\nlead 5"
-        )
-
-        return
-
-    row = get_lead(lead_id)
-
-    if not row:
-
-        send_whatsapp_message(
-            phone,
-            "❌ Lead not found."
-        )
-
-        return
-
-    text = (
-        f"📋 *Lead Details*\n\n"
-        f"🆔 ID: {row[0]}\n"
-        f"👤 Name: {row[1]}\n"
-        f"📱 WhatsApp: {row[2]}\n"
-        f"🏙️ City: {row[3]}\n"
-        f"🕒 Preferred Time: {row[4]}\n"
-        f"📝 Notes: {row[5]}\n"
-        f"📅 Created: {row[6]}"
-    )
-
-    send_whatsapp_message(
-        phone,
-        text
-    )
 
 def check_whatsapp_config():
 
@@ -775,93 +335,7 @@ def check_whatsapp_config():
 # SEND WHATSAPP MESSAGE TO LEAD
 # ==========================================================
 
-def send_message_to_lead(lead_id, message):
 
-    row = get_lead(lead_id)
-
-    if not row:
-        return "Lead not found."
-
-    lead_name = row[1]
-    lead_phone = row[2]
-
-    try:
-
-        send_whatsapp_message(
-            lead_phone,
-            message
-        )
-
-        return f"""✅ WhatsApp message sent successfully.
-
-Lead ID : {lead_id}
-Name : {lead_name}
-Phone : {lead_phone}
-"""
-
-    except Exception as e:
-
-        print(e)
-
-        return f"❌ Failed to send WhatsApp message.\n\n{e}"
-    
-
-def whatsapp_lead(phone, lead_id, message_text=None):
-
-    try:
-        lead_id = int(lead_id)
-
-    except ValueError:
-
-        send_whatsapp_message(
-            phone,
-            "❌ Invalid Lead ID."
-        )
-
-        return
-
-    row = get_lead(lead_id)
-
-    if not row:
-
-        send_whatsapp_message(
-            phone,
-            "❌ Lead not found."
-        )
-
-        return
-
-    customer_name = row[1]
-    customer_phone = row[2]
-
-    if not message_text:
-
-        message_text = (
-            f"Hello {customer_name},\n\n"
-            "Thank you for contacting TechHubX.\n"
-            "Our team will contact you shortly."
-        )
-
-    try:
-
-        response = send_whatsapp_message(
-            customer_phone,
-            message_text
-        )
-
-        send_whatsapp_message(
-            phone,
-            "✅ WhatsApp message sent successfully."
-        )
-
-        print(response)
-
-    except Exception as e:
-
-        send_whatsapp_message(
-            phone,
-            f"❌ Failed to send message.\n\n{e}"
-        )
 
 # ======================================================
 # GET ALL CATEGORIES
@@ -922,7 +396,6 @@ def send_categories(phone):
         message
     )
 
-    return sorted(categories)
 import re
 
 # ======================================================
@@ -1039,104 +512,13 @@ def save_chat(
 
         print("❌ ERROR SAVING CHAT")
         print(e)
-# ======================================================
-# VALIDATE CUSTOMER CITY
-# ======================================================
 
-def validate_city(city):
-
-    try:
-
-        completion = client.chat.completions.create(
-
-            model="llama-3.3-70b-versatile",
-
-            temperature=0,
-
-            messages=[
-                {
-                    "role": "system",
-                    "content": """
-You are a city validator.
-
-Determine whether the user's message is a valid city or location.
-
-Accept:
-
-Noida
-Delhi
-New Delhi
-Mumbai
-Pune
-Hyderabad
-Bangalore
-Chennai
-Kolkata
-Ahmedabad
-Lucknow
-Jhansi
-Sector 62 Noida
-Greater Noida
-Gurgaon
-Gurugram
-Indore
-Bhopal
-Jaipur
-Patna
-Kanpur
-
-Reject:
-
-hello
-hi
-hey
-ok
-yes
-no
-thanks
-digital board
-interactive panel
-camera
-ptz camera
-55 inch
-65 inch
-price
-quotation
-need digital board
-abc123
-12345
-???
-
-Reply ONLY with
-
-YES
-
-or
-
-NO
-"""
-                },
-                {
-                    "role": "user",
-                    "content": city
-                }
-            ]
-        )
-
-        result = completion.choices[0].message.content.strip().upper()
-
-        return result
-
-    except Exception as e:
-
-        print("City Validation Error:", e)
-
-        return "NO"
 # ==========================================================
 # WAITING FOR CUSTOMER NAME
 # ==========================================================
 
-    state = get_user_state(phone)
+    user = get_user(phone)
+    state = user["state"]
 
     if state == "WAITING_NAME":
 
@@ -1155,7 +537,7 @@ NO
                 phone,
                 "WAITING_LOCATION"
             )
-
+            print(users)
             # Ask for location
             send_whatsapp_message(
                 phone,
@@ -1181,6 +563,24 @@ NO
             )
 
         return
+
+# ======================================================
+# SAVE SELECTED CATEGORY
+# ======================================================
+
+
+# ======================================================
+# VALIDATE NAME
+# ======================================================
+
+def validate_name(name):
+
+    name = name.strip()
+
+    if len(name.split()) >= 2:
+        return "YES"
+
+    return "NO"
 # ======================================================
 # VALIDATE CITY
 # ======================================================
@@ -1545,48 +945,12 @@ def ai_chat(phone, user_message):
     print("MESSAGE :", user_message)
     print("=" * 80)
     state = get_user_state(phone)
+    print("=" * 50)
+    print("CURRENT STATE")
+    print(state)
+    print("=" * 50)
 
     print("STATE :", state)
-
-
-    return
-
-    # Get current user state
-    state = get_user_state(phone)
-
-    # Waiting for Name
-    if state == "WAITING_NAME":
-
-        result = validate_name(user_message)
-
-        if result != "YES":
-
-            send_whatsapp_message(
-                phone,
-                "❌ Please enter your *Full Name*.\n\n"
-                "Example:\n"
-                "Rishabh Gupta"
-            )
-
-            return
-
-        # Save Name
-        save_customer_name(
-            phone,
-            user_message
-        )
-
-        update_user_state(
-            phone,
-            "WAITING_LOCATION"
-        )
-
-        send_whatsapp_message(
-            phone,
-            "📍 Please enter your *City / Location*."
-        )
-
-        return
 
     # ======================================================
     # HANDLE CUSTOMER NAME
@@ -1630,19 +994,38 @@ def ai_chat(phone, user_message):
         return
 
     # Save customer location
-    if context.user_data.get("waiting_location"):
+# ======================================================
+# WAITING LOCATION
+# ======================================================
+
+    if state == "WAITING_LOCATION":
 
         result = validate_city(user_message)
 
-        print(result)
-
         if result != "YES":
 
-            update.message.reply_text(
-                "📍 Please enter your City or Location.\n\nExample:\nNoida\nDelhi\nJhansi"
+            send_whatsapp_message(
+                phone,
+                "📍 Please enter a valid City.\n\nExample:\nNoida\nDelhi\nJhansi"
             )
 
             return
+
+        save_customer_location(
+            phone,
+            user_message
+        )
+
+        update_user_state(
+            phone,
+            "WAITING_CATEGORY"
+        )
+
+        categories = get_categories()
+        save_categories(phone, categories)
+        send_categories(phone)
+
+        return
 
     # ======================================================
     # CUSTOMER SELECTED CATEGORY
@@ -1778,114 +1161,66 @@ def ai_chat(phone, user_message):
             )
 
         return
+# ======================================================
+# SAVE SELECTED SIZE
+# ======================================================
 
-
-        context.user_data["waiting_category"] = False
-        next_step = category_next_step(selected_category)
-        if next_step == "SIZE":
-
-            sizes = get_sizes(selected_category)
-
-            context.user_data["sizes"] = sizes
-            context.user_data["waiting_size"] = True
-
-            size_text = "\n".join(
-                f"{i}. {size}"
-                for i, size in enumerate(sizes, start=1)
-            )
-
-            update.message.reply_text(
-                f"We have these {selected_category} sizes:\n\n"
-                f"{size_text}\n\n"
-                "Which size are you looking for?"
-            )
-
-            return
-
-
-        prompt = f"""
-        Website Products:
-
-        {get_products()}
-
-        Customer selected category:
-
-        {selected_category}
-
-        Show ONLY matching products.
-
-        Include
-
-        • Product Name
-        • Price
-        • Description
-        • Product Link
-        """
-
-        reply = ask_ai(prompt)
-
-        update.message.reply_text(reply)
-
-        return
-        
 
     # ======================================================
-    # CUSTOMER SELECTED SIZE
-    # ======================================================
+# WAITING SIZE
+# ======================================================
 
-    if get_user_state(phone) == "WAITING_SIZE":
+    if state == "WAITING_SIZE":
 
         sizes = get_saved_sizes(phone)
 
         prompt = f"""
-Available Sizes
+    Available Sizes
 
-{sizes}
+    {sizes}
 
-Customer Message:
-{user_message}
+    Customer Message:
+    {user_message}
 
-The customer can reply using:
+    The customer can reply using:
 
-1
-2
-3
-4
-5
+    1
+    2
+    3
+    4
+    5
 
-or
+    or
 
-55
-55 inch
-65
-65 inch
-75
-75 inch
-86
-86 inch
-98
-98 inch
+    55
+    55 inch
+    65
+    65 inch
+    75
+    75 inch
+    86
+    86 inch
+    98
+    98 inch
 
-Mapping
+    Mapping
 
-1 = 55 Inch
-2 = 65 Inch
-3 = 75 Inch
-4 = 86 Inch
-5 = 98 Inch
+    1 = 55 Inch
+    2 = 65 Inch
+    3 = 75 Inch
+    4 = 86 Inch
+    5 = 98 Inch
 
-Return ONLY one of:
+    Return ONLY one of:
 
-55 Inch
-65 Inch
-75 Inch
-86 Inch
-98 Inch
+    55 Inch
+    65 Inch
+    75 Inch
+    86 Inch
+    98 Inch
 
-If nothing matches return
-
-UNKNOWN
-"""
+    If nothing matches return UNKNOWN.
+    """
 
         try:
 
@@ -1917,6 +1252,7 @@ UNKNOWN
                 phone,
                 "❌ Unable to process your request."
             )
+
             return
 
         if selected_size.upper() == "UNKNOWN":
@@ -1925,46 +1261,36 @@ UNKNOWN
                 phone,
                 "❌ Please select a valid size.\n\nExample:\n55 Inch"
             )
+
             return
 
-        # Save Selected Size
-        save_selected_size(
-            phone,
-            selected_size
-        )
+        save_selected_size(phone, selected_size)
 
-        # Change User State
-        update_user_state(
-            phone,
-            "PRODUCT_SENT"
-        )
+        update_user_state(phone, "PRODUCT_SENT")
 
         category = get_selected_category(phone)
 
         question = f"""
-Category:
-{category}
+    Category:
+    {category}
 
-Size:
-{selected_size}
+    Size:
+    {selected_size}
 
-Show ONLY matching products.
+    Show ONLY matching products.
 
-Include:
-• Product Name
-• Price
-• Description
-• Product Link
+    Include:
+    • Product Name
+    • Price
+    • Description
+    • Product Link
 
-Do not show unrelated products.
-"""
+    Do not show unrelated products.
+    """
 
         reply = ask_ai(question)
 
-        send_whatsapp_message(
-            phone,
-            reply
-        )
+        send_whatsapp_message(phone, reply)
 
         save_chat(
             whatsapp_number=phone,
@@ -1976,6 +1302,7 @@ Do not show unrelated products.
         )
 
         return
+
 # =====================================================
 # FLASK APP
 # =====================================================
@@ -1985,8 +1312,6 @@ app = Flask(__name__)
 # =====================================================
 # INITIALIZE DATABASE
 # =====================================================
-
-init_db()
 
 # =====================================================
 # META WEBHOOK VERIFICATION
@@ -2013,13 +1338,52 @@ def verify():
 @app.route("/webhook", methods=["POST"])
 def webhook():
 
+    data = request.json
     print("=" * 80)
-    print("🔥 WEBHOOK RECEIVED 🔥")
-    print("Headers:", dict(request.headers))
-    print("Raw Body:", request.get_data(as_text=True))
+    print("WEBHOOK CALLED")
+    print(json.dumps(data, indent=4))
     print("=" * 80)
 
-    return "OK", 200
+    print("=" * 80)
+    print("WEBHOOK CALLED")
+    print(data)
+    print("=" * 80)
+
+    try:
+
+        print("STEP 1")
+
+        entry = data["entry"][0]
+
+        print("STEP 2")
+
+        changes = entry["changes"][0]
+
+        print("STEP 3")
+
+        value = changes["value"]
+
+        print("STEP 4")
+
+        if "messages" in value:
+
+            message = value["messages"][0]
+
+            phone = message["from"]
+
+            user_message = message["text"]["body"]
+
+            print("CALLING AI_CHAT")
+            print(phone)
+            print(user_message)
+
+            ai_chat(phone, user_message)
+
+    except Exception as e:
+
+        print(e)
+
+    return "OK",200
 
 
 # =====================================================
