@@ -24,12 +24,9 @@ META_ACCESS_TOKEN = os.getenv("META_ACCESS_TOKEN")
 META_PHONE_NUMBER_ID = os.getenv("META_PHONE_NUMBER_ID")
 META_VERIFY_TOKEN = os.getenv("META_VERIFY_TOKEN")
 
-print("META_ACCESS_TOKEN =", repr(META_ACCESS_TOKEN))
-print("META_PHONE_NUMBER_ID =", repr(META_PHONE_NUMBER_ID))
-print("META_VERIFY_TOKEN =", repr(META_VERIFY_TOKEN))
-print("META_ACCESS_TOKEN =", META_ACCESS_TOKEN)
+print("META_ACCESS_TOKEN =", "Loaded" if META_ACCESS_TOKEN else "Missing")
 print("META_PHONE_NUMBER_ID =", META_PHONE_NUMBER_ID)
-print("META_VERIFY_TOKEN =", META_VERIFY_TOKEN)
+print("META_VERIFY_TOKEN =", "Loaded" if META_VERIFY_TOKEN else "Missing")
 
 # ======================================================
 # OTHER CONFIG
